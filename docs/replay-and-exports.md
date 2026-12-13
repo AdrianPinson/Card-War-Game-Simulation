@@ -2,7 +2,7 @@
 
 ## What must match
 
-Use the same seed, player ordering, rule settings, and engine/replay version. Player names are trimmed and validated before a run. This milestone uses `war-core-v1` / `WAR-REPLAY/1`; a future rule or fingerprint change must introduce a version change or a compatibility implementation rather than quietly accepting old traces.
+Use the same seed, player ordering, rule settings, and engine/replay version. Player names are trimmed and validated before a run. The game engine remains `war-core-v1`. The default `CLASSIC` shuffle uses `WAR-REPLAY/1`. The opt-in `SPLITMIX64` shuffle uses `WAR-REPLAY/2`. Both versions follow the same manifest layout. The initial digest includes the exact header. Readers choose the shuffle from the header and reject unknown versions.
 
 A seed is a signed Java `long`. `java.util.Random` has a specified deterministic sequence but is not a cryptographic generator; seeds are reproducibility inputs, not secrets. Different seeds are not a promise of different outcomes. Batch seeds are consecutive, not a claim of statistically independent experimental samples.
 
@@ -44,7 +44,7 @@ Long seeds are JSON decimal **strings**, preserving exactness in JavaScript. Oth
 One row per game, in run order:
 
 ```text
-game,seed,players,face_down_cards,max_rounds,detect_cycles,status,winner_seat,reason,rounds,wars,largest_pot
+game,seed,players,face_down_cards,max_rounds,detect_cycles,status,winner_seat,reason,rounds,wars,largest_pot,shuffle
 ```
 
 `game` is one-based; `winner_seat` is zero-based and blank for a draw. Names are kept in the JSON summary instead of CSV cells; CSV fields are controlled numeric/enum values. When opening in a spreadsheet, import `seed` as text to preserve the full 64-bit value rather than allowing spreadsheet numeric rounding.
@@ -52,3 +52,18 @@ game,seed,players,face_down_cards,max_rounds,detect_cycles,status,winner_seat,re
 Exports are written to a temporary file beside the destination and moved into place only after successful completion. Existing destinations are replaced. The move is atomic when the filesystem supports it; the fallback is a normal replacement move. Export paths and replay input paths must differ. Exporting multiple files is not one filesystem transaction: an I/O failure for the second file does not roll back a completed first export.
 
 CLI exit codes: 0 success/help, 1 replay/export I/O or verification failure, 2 invalid command/options/values, 130 cooperative cancellation. Replay mismatch is a failure, not a successful game draw. Draws are valid simulation outcomes and return 0.
+
+## Paired exports
+
+Comparison CSV emits both variants with the following columns.
+
+```text
+variant,game,seed,face_down_cards,max_rounds,detect_cycles,status,winner_seat,reason,rounds,wars,shuffle,capped,players
+```
+
+The JSON `pairs` object partitions seeds into both finished, baseline only capped,
+alternative only capped and both capped. Terminal draws count as finished.
+`bothWon` counts pairs with a winner in each variant. The winners may differ.
+`winnerFlips` counts those differences. The conditional Wilson interval uses
+`bothWon` as the denominator. With zero eligible pairs it has null bounds and estimate.
+The signed mean round difference on finished pairs is null when no pair finished both games.

@@ -38,7 +38,7 @@ public final class Simulation {
             Thread thread = new Thread(task,"war-simulation-worker"); thread.setDaemon(true); return thread;
         });
         CompletionService<Sample> completed = new ExecutorCompletionService<>(pool);
-        List<Future<Sample>> tasks = new ArrayList<>();
+        Set<Future<Sample>> tasks = new HashSet<>();
         Sample[] samples = new Sample[games];
         try {
             int next=0, count=0;
@@ -48,6 +48,7 @@ public final class Simulation {
                 checkCancelled(cancelled);
                 Future<Sample> future = completed.poll(100,TimeUnit.MILLISECONDS);
                 if(future==null) continue;
+                tasks.remove(future);
                 Sample sample=future.get(); samples[sample.index()]=sample; progress.accept(++count);
                 if(next<games) { int index=next++; tasks.add(completed.submit(() -> play(normalized,rules,baseSeed,index,cancelled))); }
             }

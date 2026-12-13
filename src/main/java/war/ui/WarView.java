@@ -28,6 +28,8 @@ public final class WarView implements AutoCloseable {
     private final Label progressText = new Label();
     private final TextArea names = new TextArea("Adrian\nJordan");
     private final TextField seed = new TextField("42"), maxRounds = new TextField("10000"), games = new TextField("1000");
+    private TabPane tabs;
+    private final ComboBox<war.Shuffle> shuffle = new ComboBox<>();
     private final Spinner<Integer> faceDown = new Spinner<>(0, 10, 3);
     private final CheckBox cycles = new CheckBox("Detect repeated states");
     private final ComboBox<String> battle = new ComboBox<>();
@@ -60,6 +62,9 @@ public final class WarView implements AutoCloseable {
 
         names.setId("names"); names.setPrefRowCount(3); names.setWrapText(true);
         seed.setId("seed"); maxRounds.setId("max-rounds"); games.setId("games");
+        shuffle.getItems().setAll(war.Shuffle.values());
+        shuffle.setValue(war.Shuffle.CLASSIC);
+        shuffle.setId("shuffle"); shuffle.setMaxWidth(Double.MAX_VALUE);
         faceDown.setEditable(false); faceDown.setMaxWidth(Double.MAX_VALUE);
         cycles.setSelected(true); cycles.setWrapText(true);
         setup.getStyleClass().add("setup"); setup.setPrefWidth(245); setup.setMinWidth(225);
@@ -68,7 +73,7 @@ public final class WarView implements AutoCloseable {
         setup.getChildren().addAll(label("01 / THE DEAL", "eyebrow"), label("Set the table", "section-title"),
                 field("Player names · one per line (2–8)", names), field("Shuffle seed · signed 64-bit integer", seed),
                 field("Face-down cards per war", faceDown), field("Round limit · 1–10,000", maxRounds), cycles,
-                deal, open, label("A seed reproduces a deal. Rules determine how it unfolds.", "hint"));
+                deal, open, field("Shuffle algorithm", shuffle), label("A seed reproduces a deal. Rules determine how it unfolds.", "hint"));
         setup.getChildren().stream().filter(n -> n instanceof Button).forEach(n -> ((Button)n).setMaxWidth(Double.MAX_VALUE));
         ScrollPane setupScroll = scroll(setup); setupScroll.setFitToWidth(true); setupScroll.setPrefWidth(265);
 
@@ -94,7 +99,7 @@ public final class WarView implements AutoCloseable {
         felt.getStyleClass().add("felt"); felt.setAlignment(Pos.CENTER); felt.setMinHeight(360);
         ScrollPane tableScroll = scroll(table);
         lab = buildLab();
-        TabPane tabs = new TabPane(); tabs.setId("tabs"); tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+        tabs = new TabPane(); tabs.setId("tabs"); tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         tabs.getTabs().addAll(new Tab("The table", tableScroll), new Tab("Simulation lab", scroll(lab)), new Tab("House rules", scroll(rulesView())));
         tabs.getSelectionModel().selectedIndexProperty().addListener((o,a,b) -> pause());
         BorderPane center = new BorderPane(tabs); center.setLeft(setupScroll); root.setCenter(center);
@@ -145,7 +150,7 @@ public final class WarView implements AutoCloseable {
     private VBox rule(String title, String text) { return new VBox(6, label(title, "section-title"), label(text, "hint")); }
     private TableSession.Config config() {
         return new TableSession.Config(names.getText().lines().toList(), parseSeed(),
-                new Rules(faceDown.getValue(), Integer.parseInt(maxRounds.getText().trim()), cycles.isSelected()));
+                new Rules(faceDown.getValue(), Integer.parseInt(maxRounds.getText().trim()), cycles.isSelected(), shuffle.getValue()));
     }
     private long parseSeed() { return Long.parseLong(seed.getText().trim()); }
     private void deal() {
@@ -172,7 +177,7 @@ public final class WarView implements AutoCloseable {
         mode.setText(session.replay() ? "VERIFIED REPLAY" : "LIVE TABLE");
         totals.setText("52 cards · " + state.players().size() + " seats · seed " + session.config().seed()
                 + " · " + result.wars() + " wars · largest pot " + result.largestPot()
-                + "\n" + session.config().rules().faceDownCards() + " face down · cap " + session.config().rules().maxRounds()
+                + "\n" + session.config().rules().shuffle() + " · " + session.config().rules().faceDownCards() + " face down · cap " + session.config().rules().maxRounds()
                 + " · cycle detection " + (session.config().rules().detectCycles() ? "on" : "off"));
         battle.getItems().clear();
         RoundResult event = session.frame().round();
@@ -254,7 +259,7 @@ public final class WarView implements AutoCloseable {
         pause();
         try {
             var config = config(); int count = Integer.parseInt(games.getText().trim()); int parallelism = workers.getValue();
-            var alternative = new Rules(alternativeFaceDown.getValue(), config.rules().maxRounds(), config.rules().detectCycles());
+            var alternative = new Rules(alternativeFaceDown.getValue(), config.rules().maxRounds(), config.rules().detectCycles(), config.rules().shuffle());
             submit(new Task<RuleExperiments.Report>() {
                 @Override protected RuleExperiments.Report call() {
                     return RuleExperiments.compare(config.names(), config.rules(), alternative, config.seed(), count, parallelism,
@@ -267,7 +272,7 @@ public final class WarView implements AutoCloseable {
         var r = report;
         Label context = label(r.games() + " games · seeds " + r.baseSeed() + " through " + (r.baseSeed() + r.games() - 1)
                 + " · " + r.names().size() + " seats · " + r.rules().faceDownCards() + " face down · cap " + r.rules().maxRounds()
-                + " · cycles " + (r.rules().detectCycles() ? "on" : "off"), "hint");
+                + " · " + r.rules().shuffle() + " · cycles " + (r.rules().detectCycles() ? "on" : "off"), "hint");
         HBox stats = new HBox(20, metric("MEAN ROUNDS", String.format(Locale.ROOT, "%.1f", r.meanRounds())),
                 metric("MEDIAN", String.format(Locale.ROOT, "%.1f", r.medianRounds())), metric("95TH PERCENTILE", "" + r.p95Rounds()),
                 metric("TOTAL WARS", "" + r.totalWars()));
@@ -294,6 +299,23 @@ public final class WarView implements AutoCloseable {
         if (experiment != null) {
             var b = experiment.alternative();
             labResults.getChildren().add(0, label("PAIRED RULE COMPARISON · Charts below show the baseline. Exports include both variants.", "section-title"));
+            var pairs = experiment.pairs();
+            Label breakdown = label("Both finished " + pairs.bothFinished() + "  ·  Baseline only capped "
+                    + pairs.baselineOnlyCapped() + "  ·  Alternative only capped " + pairs.alternativeOnlyCapped()
+                    + "  ·  Both capped " + pairs.bothCapped() + "\nWinner flips among pairs with two winners: "
+                    + pairs.winnerFlips() + "/" + pairs.bothWon() + "  "
+                    + (pairs.bothWon() == 0 ? "(no decisive pairs)" : rate(pairs.flipRate()))
+                    + "  ·  Finished pair mean round change: "
+                    + (pairs.finishedMeanDelta() == null ? "n/a" : String.format(Locale.ROOT, "%.1f", pairs.finishedMeanDelta())),
+                    "hint");
+            breakdown.setId("pair-breakdown");
+            labResults.getChildren().add(1, breakdown);
+            Spinner<Integer> pair = new Spinner<>(1, r.games(), 1);
+            pair.setAccessibleText("Pair number");
+            pair.setEditable(true);
+            labResults.getChildren().add(2, new HBox(8, pair,
+                    button("Inspect baseline", "inspect-a", () -> inspect(r, pair)),
+                    button("Inspect alternative", "inspect-b", () -> inspect(b, pair))));
             VBox alternativeRates = rates(b); alternativeRates.setId("alternative-uncertainty-summary");
             labResults.getChildren().add(1, alternativeRates);
             labResults.getChildren().add(1, label("Alternative: " + b.rules().faceDownCards() + " face down · wins " + b.wins()
@@ -303,6 +325,21 @@ public final class WarView implements AutoCloseable {
                     + ". Capped runs are included; these descriptive differences are not significance tests.", "hint"));
         }
     }
+    private void inspect(Simulation.Report batch, Spinner<Integer> pair) {
+        if (busy()) return;
+        try {
+            int index = Integer.parseInt(pair.getEditor().getText().trim()) - 1;
+            var sample = batch.samples().get(index);
+            pause();
+            session = new TableSession(new TableSession.Config(batch.names(), sample.seed(), batch.rules()));
+            tabs.getSelectionModel().select(0);
+            render();
+            say("Inspecting seed " + sample.seed() + " · " + sample.result().reason(), false);
+        } catch (NumberFormatException | IndexOutOfBoundsException ex) {
+            say("Choose a pair from 1 through " + batch.games(), true);
+        }
+    }
+
     private VBox rates(Simulation.Report report) {
         var stats=SimulationStatistics.summarize(report);
         VBox box=new VBox(6);box.setId("uncertainty-summary");

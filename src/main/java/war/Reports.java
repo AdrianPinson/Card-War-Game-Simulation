@@ -51,20 +51,30 @@ public final class Reports {
                 +",\"lower95\":"+value.lower95()+",\"upper95\":"+value.upper95()+"}";
     }
     public static String comparison(RuleExperiments.Report report) {
+        var pairs = report.pairs();
         return "{\"kind\":\"ruleComparison\",\"baseline\":" + batch(report.baseline())
                 + ",\"alternative\":" + batch(report.alternative()) + ",\"changedOutcomes\":" + report.changedOutcomes()
-                + ",\"meanRoundsDelta\":" + report.meanRoundsDelta() + "}";
+                + ",\"meanRoundsDelta\":" + report.meanRoundsDelta()
+                + ",\"pairs\":{\"bothFinished\":" + pairs.bothFinished()
+                + ",\"baselineOnlyCapped\":" + pairs.baselineOnlyCapped()
+                + ",\"alternativeOnlyCapped\":" + pairs.alternativeOnlyCapped()
+                + ",\"bothCapped\":" + pairs.bothCapped()
+                + ",\"bothWon\":" + pairs.bothWon() + ",\"winnerFlips\":" + pairs.winnerFlips()
+                + ",\"flipRateAmongDecidedPairs\":" + interval(pairs.flipRate())
+                + ",\"finishedMeanDelta\":" + pairs.finishedMeanDelta() + "}}";
     }
     public static void comparisonCsv(Path file, RuleExperiments.Report report) throws IOException {
         FilesOut.write(file, writer -> {
-            writer.write("variant,game,seed,face_down_cards,max_rounds,detect_cycles,status,winner_seat,reason,rounds,wars\n");
+            writer.write("variant,game,seed,face_down_cards,max_rounds,detect_cycles,status,winner_seat,reason,rounds,wars,shuffle,capped,players\n");
             for (int variant=0; variant<2; variant++) {
                 var batch = variant == 0 ? report.baseline() : report.alternative();
                 for (var sample : batch.samples()) {
                     var r = sample.result();
                     writer.write((variant == 0 ? "baseline" : "alternative") + "," + (sample.index()+1) + "," + sample.seed()
                             + "," + batch.rules().faceDownCards() + "," + batch.rules().maxRounds() + "," + batch.rules().detectCycles()
-                            + "," + r.status() + "," + (r.winner() == null ? "" : r.winner()) + "," + r.reason() + "," + r.rounds() + "," + r.wars() + "\n");
+                            + "," + r.status() + "," + (r.winner() == null ? "" : r.winner()) + "," + r.reason() + "," + r.rounds() + "," + r.wars()
+                            + "," + batch.rules().shuffle() + "," + (r.reason() == EndReason.ROUND_LIMIT)
+                            + "," + batch.names().size() + "\n");
                 }
             }
         });
@@ -85,18 +95,18 @@ public final class Reports {
     }
     private static String names(List<String> names) { return "[" + String.join(",", names.stream().map(Reports::quote).toList()) + "]"; }
     private static String rules(Rules rules) {
-        return "{\"faceDownCards\":" + rules.faceDownCards() + ",\"maxRounds\":" + rules.maxRounds() + ",\"detectCycles\":" + rules.detectCycles() + "}";
+        return "{\"faceDownCards\":" + rules.faceDownCards() + ",\"maxRounds\":" + rules.maxRounds() + ",\"detectCycles\":" + rules.detectCycles() + ",\"shuffle\":" + quote(rules.shuffle().name()) + "}";
     }
     public static void json(Path file, String json) throws IOException { FilesOut.write(file, writer -> { writer.write(json); writer.write('\n'); }); }
     public static void csv(Path file, Simulation.Report report) throws IOException {
         FilesOut.write(file, writer -> {
-            writer.write("game,seed,players,face_down_cards,max_rounds,detect_cycles,status,winner_seat,reason,rounds,wars,largest_pot\n");
+            writer.write("game,seed,players,face_down_cards,max_rounds,detect_cycles,status,winner_seat,reason,rounds,wars,largest_pot,shuffle\n");
             for (Simulation.Sample sample : report.samples()) {
                 Result r = sample.result();
                 writer.write((sample.index() + 1) + "," + sample.seed() + "," + report.names().size() + ","
                         + report.rules().faceDownCards() + "," + report.rules().maxRounds() + "," + report.rules().detectCycles()
                         + "," + r.status() + "," + (r.winner() == null ? "" : r.winner()) + "," + r.reason()
-                        + "," + r.rounds() + "," + r.wars() + "," + r.largestPot() + "\n");
+                        + "," + r.rounds() + "," + r.wars() + "," + r.largestPot() + "," + report.rules().shuffle() + "\n");
             }
         });
     }

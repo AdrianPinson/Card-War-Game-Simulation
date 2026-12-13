@@ -22,9 +22,9 @@ public final class War {
             }
             String command = args[0];
             Set<String> allowed = switch(command) {
-                case "play" -> Set.of("seed", "players", "names", "face-down", "max-rounds", "no-cycles", "trace", "summary", "verbose");
-                case "simulate" -> Set.of("seed", "players", "names", "face-down", "max-rounds", "no-cycles", "games", "workers", "csv", "summary");
-                case "compare" -> Set.of("seed", "players", "names", "face-down", "against-face-down", "max-rounds", "no-cycles", "games", "workers", "csv", "summary");
+                case "play" -> Set.of("shuffle", "seed", "players", "names", "face-down", "max-rounds", "no-cycles", "trace", "summary", "verbose");
+                case "simulate" -> Set.of("shuffle", "seed", "players", "names", "face-down", "max-rounds", "no-cycles", "games", "workers", "csv", "summary");
+                case "compare" -> Set.of("shuffle", "seed", "players", "names", "face-down", "against-face-down", "max-rounds", "no-cycles", "games", "workers", "csv", "summary");
                 case "replay" -> Set.of("file", "summary");
                 default -> throw new IllegalArgumentException("Unknown command: " + command);
             };
@@ -38,7 +38,8 @@ public final class War {
                 List<String> names = names(options);
                 long seed = Long.parseLong(options.getOrDefault("seed", "42"));
                 Rules rules = new Rules(Integer.parseInt(options.getOrDefault("face-down", "3")),
-                        Integer.parseInt(options.getOrDefault("max-rounds", "10000")), !options.containsKey("no-cycles"));
+                        Integer.parseInt(options.getOrDefault("max-rounds", "10000")), !options.containsKey("no-cycles"),
+                        Shuffle.parse(options.getOrDefault("shuffle", "classic")));
                 // Normalize/validate names before any export file is touched.
                 names = WarGame.newGame(names, seed, rules).snapshot().players().stream().map(GameState.Player::name).toList();
                 if (command.equals("play")) {
@@ -54,7 +55,7 @@ public final class War {
                 } else {
                     int games = Integer.parseInt(options.getOrDefault("games", "100"));
                     if (command.equals("compare")) {
-                        Rules alternative = new Rules(Integer.parseInt(options.getOrDefault("against-face-down", "0")), rules.maxRounds(), rules.detectCycles());
+                        Rules alternative = new Rules(Integer.parseInt(options.getOrDefault("against-face-down", "0")), rules.maxRounds(), rules.detectCycles(), rules.shuffle());
                         var report = RuleExperiments.compare(names, rules, alternative, seed, games, Integer.parseInt(options.getOrDefault("workers", "1")), n -> {}, () -> false);
                         if (options.containsKey("csv")) Reports.comparisonCsv(Path.of(options.get("csv")), report);
                         summary = Reports.comparison(report);
@@ -119,6 +120,7 @@ public final class War {
             War Card Game Simulation — core 0.1.0 (Java 17+)
             play     --seed 42 --names Adrian,Jordan --trace target/game.war --summary target/game.json
             simulate --games 100 --players 2 --seed 42 --csv target/games.csv --summary target/batch.json
+            Optional for play, simulate and compare: --shuffle classic|splitmix64
             compare  --games 100 --seed 42 --face-down 3 --against-face-down 0 --summary target/comparison.json
             replay   --file target/game.war
             Options for play/simulate: --face-down 3 --max-rounds 10000 --no-cycles

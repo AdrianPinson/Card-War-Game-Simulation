@@ -10,6 +10,8 @@ import static war.GameState.*;
 /** Versioned seed/rules manifest plus exact per-round SHA-256 fingerprints, streamed to disk. */
 public final class Replay {
     public static final String VERSION = "WAR-REPLAY/1";
+    private static final String V2 = "WAR-REPLAY/2";
+    private static String version(Rules rules) { return rules.shuffle() == Shuffle.CLASSIC ? VERSION : V2; }
     private Replay() {}
     public static Result write(Path file, List<String> names, long seed, Rules rules) throws IOException {
         return write(file, names, seed, rules, round -> {});
@@ -21,7 +23,7 @@ public final class Replay {
         List<String> cleanNames = game.snapshot().players().stream().map(Player::name).toList();
         Result[] result = new Result[1];
         FilesOut.write(file, writer -> {
-            line(writer, VERSION); line(writer, "seed " + seed); line(writer, "players " + cleanNames.size());
+            line(writer, version(rules)); line(writer, "seed " + seed); line(writer, "players " + cleanNames.size());
             line(writer, "faceDown " + rules.faceDownCards()); line(writer, "maxRounds " + rules.maxRounds());
             line(writer, "cycles " + rules.detectCycles());
             for (String name : cleanNames) line(writer, "name " + Base64.getEncoder().encodeToString(name.getBytes(StandardCharsets.UTF_8)));
@@ -50,7 +52,9 @@ public final class Replay {
         Objects.requireNonNull(observer);
         if (Files.size(file) > 96L * 1024 * 1024) throw new IOException("Replay exceeds the 96 MiB input limit");
         try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            expect(reader, VERSION);
+            String header = readLine(reader);
+            if (!VERSION.equals(header) && !V2.equals(header)) throw new IOException("Unknown replay version");
+            Shuffle shuffle = VERSION.equals(header) ? Shuffle.CLASSIC : Shuffle.SPLITMIX64;
             long seed = Long.parseLong(value(reader, "seed"));
             int count = Integer.parseInt(value(reader, "players"));
             if (count < 2 || count > 8) throw new IOException("Invalid replay player count");
@@ -58,7 +62,7 @@ public final class Replay {
             int maxRounds = Integer.parseInt(value(reader, "maxRounds"));
             String cycles = value(reader, "cycles");
             if (!cycles.equals("true") && !cycles.equals("false")) throw new IOException("Invalid cycle flag");
-            Rules rules = new Rules(faceDown, maxRounds, Boolean.parseBoolean(cycles));
+            Rules rules = new Rules(faceDown, maxRounds, Boolean.parseBoolean(cycles), shuffle);
             if (maxRounds > roundLimit) throw new IOException("Replay round limit exceeds this viewer's " + roundLimit + "-round limit; use the CLI");
             List<String> names = new ArrayList<>();
             for (int i = 0; i < count; i++) names.add(new String(Base64.getDecoder().decode(value(reader, "name")), StandardCharsets.UTF_8));
@@ -99,7 +103,7 @@ public final class Replay {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             try (DataOutputStream out = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))) {
-                out.writeUTF(VERSION); out.writeLong(seed); out.writeInt(rules.faceDownCards());
+                out.writeUTF(version(rules)); out.writeLong(seed); out.writeInt(rules.faceDownCards());
                 out.writeInt(rules.maxRounds()); out.writeBoolean(rules.detectCycles());
                 out.writeUTF(fingerprint(state, null));
             }

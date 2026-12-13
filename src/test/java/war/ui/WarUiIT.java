@@ -119,6 +119,11 @@ class WarUiIT {
             assertEquals(3, experiment.baseline().rules().faceDownCards()); assertEquals(0, experiment.alternative().rules().faceDownCards());
             assertTrue(view.root().lookupAll(".section-title").stream().filter(n -> n instanceof Label)
                     .anyMatch(n -> ((Label)n).getText().contains("PAIRED RULE COMPARISON")));
+            assertTrue(label("pair-breakdown").getText().contains("Both finished"));
+            text("seed").setText("100");
+            button("inspect-b").fire();
+            assertEquals(42, view.session().config().seed());
+            assertEquals(experiment.alternative().rules(), view.session().config().rules());
             return null;
         });
         snapshot("rule-comparison");
