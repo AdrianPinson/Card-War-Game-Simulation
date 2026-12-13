@@ -118,7 +118,7 @@ class ReplaySimulationTest {
         Path csv=directory.resolve("exports/data.csv");Reports.csv(csv,report);
         List<String> lines=Files.readAllLines(csv);
         assertEquals(5,lines.size()); assertTrue(lines.get(0).contains("max_rounds,detect_cycles,status,winner_seat"));
-        assertEquals("1,42,2,3,1,true,DRAW,,ROUND_LIMIT,1,0,2",lines.get(1));
+        assertEquals("1,42,2,3,1,true,DRAW,,ROUND_LIMIT,1,0,2,CLASSIC",lines.get(1));
         assertFalse(Files.readString(csv).contains("=formula"));
         String summary=Reports.batch(report);
         assertTrue(summary.contains("\"percentOfAllGames\":0.0"));assertTrue(summary.contains("\"ROUND_LIMIT\":4"));
