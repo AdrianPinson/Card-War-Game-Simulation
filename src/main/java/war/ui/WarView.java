@@ -28,6 +28,7 @@ public final class WarView implements AutoCloseable {
     private final Label progressText = new Label();
     private final TextArea names = new TextArea("Adrian\nJordan");
     private final TextField seed = new TextField("42"), maxRounds = new TextField("10000"), games = new TextField("1000");
+    private final ComboBox<war.Shuffle> shuffle = new ComboBox<>();
     private final Spinner<Integer> faceDown = new Spinner<>(0, 10, 3);
     private final CheckBox cycles = new CheckBox("Detect repeated states");
     private final ComboBox<String> battle = new ComboBox<>();
@@ -60,6 +61,9 @@ public final class WarView implements AutoCloseable {
 
         names.setId("names"); names.setPrefRowCount(3); names.setWrapText(true);
         seed.setId("seed"); maxRounds.setId("max-rounds"); games.setId("games");
+        shuffle.getItems().setAll(war.Shuffle.values());
+        shuffle.setValue(war.Shuffle.CLASSIC);
+        shuffle.setId("shuffle"); shuffle.setMaxWidth(Double.MAX_VALUE);
         faceDown.setEditable(false); faceDown.setMaxWidth(Double.MAX_VALUE);
         cycles.setSelected(true); cycles.setWrapText(true);
         setup.getStyleClass().add("setup"); setup.setPrefWidth(245); setup.setMinWidth(225);
@@ -68,7 +72,7 @@ public final class WarView implements AutoCloseable {
         setup.getChildren().addAll(label("01 / THE DEAL", "eyebrow"), label("Set the table", "section-title"),
                 field("Player names · one per line (2–8)", names), field("Shuffle seed · signed 64-bit integer", seed),
                 field("Face-down cards per war", faceDown), field("Round limit · 1–10,000", maxRounds), cycles,
-                deal, open, label("A seed reproduces a deal. Rules determine how it unfolds.", "hint"));
+                deal, open, field("Shuffle algorithm", shuffle), label("A seed reproduces a deal. Rules determine how it unfolds.", "hint"));
         setup.getChildren().stream().filter(n -> n instanceof Button).forEach(n -> ((Button)n).setMaxWidth(Double.MAX_VALUE));
         ScrollPane setupScroll = scroll(setup); setupScroll.setFitToWidth(true); setupScroll.setPrefWidth(265);
 
@@ -145,7 +149,7 @@ public final class WarView implements AutoCloseable {
     private VBox rule(String title, String text) { return new VBox(6, label(title, "section-title"), label(text, "hint")); }
     private TableSession.Config config() {
         return new TableSession.Config(names.getText().lines().toList(), parseSeed(),
-                new Rules(faceDown.getValue(), Integer.parseInt(maxRounds.getText().trim()), cycles.isSelected()));
+                new Rules(faceDown.getValue(), Integer.parseInt(maxRounds.getText().trim()), cycles.isSelected(), shuffle.getValue()));
     }
     private long parseSeed() { return Long.parseLong(seed.getText().trim()); }
     private void deal() {
@@ -172,7 +176,7 @@ public final class WarView implements AutoCloseable {
         mode.setText(session.replay() ? "VERIFIED REPLAY" : "LIVE TABLE");
         totals.setText("52 cards · " + state.players().size() + " seats · seed " + session.config().seed()
                 + " · " + result.wars() + " wars · largest pot " + result.largestPot()
-                + "\n" + session.config().rules().faceDownCards() + " face down · cap " + session.config().rules().maxRounds()
+                + "\n" + session.config().rules().shuffle() + " · " + session.config().rules().faceDownCards() + " face down · cap " + session.config().rules().maxRounds()
                 + " · cycle detection " + (session.config().rules().detectCycles() ? "on" : "off"));
         battle.getItems().clear();
         RoundResult event = session.frame().round();
@@ -254,7 +258,7 @@ public final class WarView implements AutoCloseable {
         pause();
         try {
             var config = config(); int count = Integer.parseInt(games.getText().trim()); int parallelism = workers.getValue();
-            var alternative = new Rules(alternativeFaceDown.getValue(), config.rules().maxRounds(), config.rules().detectCycles());
+            var alternative = new Rules(alternativeFaceDown.getValue(), config.rules().maxRounds(), config.rules().detectCycles(), config.rules().shuffle());
             submit(new Task<RuleExperiments.Report>() {
                 @Override protected RuleExperiments.Report call() {
                     return RuleExperiments.compare(config.names(), config.rules(), alternative, config.seed(), count, parallelism,

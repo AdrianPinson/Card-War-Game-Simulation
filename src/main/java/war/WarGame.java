@@ -34,7 +34,7 @@ public final class WarGame {
         List<String> checked = names(names);
         List<List<Card>> hands = new ArrayList<>();
         checked.forEach(n -> hands.add(new ArrayList<>()));
-        List<Card> deck = Card.shuffled(seed);
+        List<Card> deck = Card.shuffled(seed, rules.shuffle());
         for (int i = 0; i < deck.size(); i++) hands.get(i % checked.size()).add(deck.get(i));
         return new WarGame(checked, hands, rules);
     }

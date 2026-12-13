@@ -20,9 +20,12 @@ public record Card(Suit suit, int rank) {
     }
     /** Explicit Fisher-Yates shuffle with java.util.Random's specified seeded sequence. */
     public static List<Card> shuffled(long seed) {
+        return shuffled(seed, Shuffle.CLASSIC);
+    }
+    public static List<Card> shuffled(long seed, Shuffle shuffle) {
         List<Card> deck = new ArrayList<>(standardDeck());
-        Random random = new Random(seed);
-        for (int i = deck.size() - 1; i > 0; i--) Collections.swap(deck, i, random.nextInt(i + 1));
+        var random = shuffle.stream(seed);
+        for (int i = deck.size() - 1; i > 0; i--) Collections.swap(deck, i, random.below(i + 1));
         return List.copyOf(deck);
     }
 }

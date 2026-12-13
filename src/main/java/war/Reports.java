@@ -85,7 +85,7 @@ public final class Reports {
     }
     private static String names(List<String> names) { return "[" + String.join(",", names.stream().map(Reports::quote).toList()) + "]"; }
     private static String rules(Rules rules) {
-        return "{\"faceDownCards\":" + rules.faceDownCards() + ",\"maxRounds\":" + rules.maxRounds() + ",\"detectCycles\":" + rules.detectCycles() + "}";
+        return "{\"faceDownCards\":" + rules.faceDownCards() + ",\"maxRounds\":" + rules.maxRounds() + ",\"detectCycles\":" + rules.detectCycles() + ",\"shuffle\":" + quote(rules.shuffle().name()) + "}";
     }
     public static void json(Path file, String json) throws IOException { FilesOut.write(file, writer -> { writer.write(json); writer.write('\n'); }); }
     public static void csv(Path file, Simulation.Report report) throws IOException {
