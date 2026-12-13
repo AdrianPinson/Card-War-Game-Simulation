@@ -135,3 +135,41 @@ fairness. Completion-only estimates can be biased by excluding long games. Repor
 mean/median/p95 rounds still include capped durations and are not estimates of uncapped
 completion time. Paired-rule JSON includes uncertainty for each variant separately,
 without claiming a confidence interval or significance test for their difference.
+
+## Engineering case study — paired outcomes and scaling
+
+Run `mvn test`, then `java -Xmx512m -cp target/classes:target/test-classes war.ScalingBenchmark`
+(use a semicolon for the Windows classpath). Each worker count warms up on 100 deals, then runs
+10,000 games starting at seed 42 with two players, three face-down cards, cycle detection and
+a 500-round limit. The harness fails on any difference from the serial report. Only outstanding
+futures stay in the cancellation set. Samples are retained in seed order for export.
+
+| Workers | Seconds | Speedup | Efficiency | Sum of heap pool peaks (MiB) |
+|---:|---:|---:|---:|---:|
+| 1 | 8.829 | 1.00 | 100% | 94.9 |
+| 2 | 4.666 | 1.89 | 94.6% | 96.4 |
+| 4 | 2.495 | 3.54 | 88.5% | 145.2 |
+| 8 | 1.326 | 6.66 | 83.3% | 257.4 |
+| 16 | 1.343 | 6.58 | 41.1% | 287.8 |
+
+One Linux OpenJDK 21 run. Pool peaks may occur at different times and include live objects
+from earlier batches. For allocation profiling, add `-XX:StartFlightRecording=filename=target/scaling.jfr,settings=profile`.
+Eight workers were fastest here. Repeat on the target machine before choosing a worker count.
+
+### Reading the simulation lab
+
+Compare 3 vs 1 face-down cards on 1,000 seeds starting at 42. At a 500-round cap, 555 outcomes
+changed but only 9 pairs switched winners. Both variants finished in 108 pairs, including terminal draws.
+At 10,000 rounds, 997 pairs finished and 206 switched winners. A cap changes what you observe.
+The flip-rate Wilson interval conditions on two decisive outcomes and assumes representative independent
+deals. It does not estimate the outcome of censored games. Finished-pair mean duration excludes any
+pair with a cap. Select a one-based pair number and inspect either variant to play that deal.
+
+### Replay compatibility
+
+The CLI accepts `--shuffle classic` (default, Java Random, replay v1) or `--shuffle splitmix64`
+(explicit 64-bit sequence, replay v2). The desktop setup exposes the same choice. Classic seeds
+42 and 42 + 2^48 yield the same deck. Distinct seeds need not guarantee distinct permutations.
+Replay headers select the algorithm and are covered by the initial fingerprint. JSON includes the
+shuffle in rules. Batch CSV appends shuffle and paired CSV appends shuffle, capped and players.
+Join paired CSV rows by game and seed. Keep one algorithm across both variants.
