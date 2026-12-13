@@ -303,7 +303,9 @@ public final class WarView implements AutoCloseable {
             Label breakdown = label("Both finished " + pairs.bothFinished() + "  ·  Baseline only capped "
                     + pairs.baselineOnlyCapped() + "  ·  Alternative only capped " + pairs.alternativeOnlyCapped()
                     + "  ·  Both capped " + pairs.bothCapped() + "\nWinner flips among pairs with two winners: "
-                    + rate(pairs.flipRate()) + "  ·  Finished pair mean round change: "
+                    + pairs.winnerFlips() + "/" + pairs.bothWon() + "  "
+                    + (pairs.bothWon() == 0 ? "(no decisive pairs)" : rate(pairs.flipRate()))
+                    + "  ·  Finished pair mean round change: "
                     + (pairs.finishedMeanDelta() == null ? "n/a" : String.format(Locale.ROOT, "%.1f", pairs.finishedMeanDelta())),
                     "hint");
             breakdown.setId("pair-breakdown");
